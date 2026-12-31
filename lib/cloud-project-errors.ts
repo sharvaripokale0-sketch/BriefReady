@@ -9,11 +9,16 @@ export function getCloudProjectErrorMessage(
     return "The Supabase projects table is missing. In Supabase Dashboard → SQL Editor, run the full supabase/schema.sql file from this project, then refresh this page.";
   }
 
-  if (
-    error?.code === "42501" ||
-    /row-level security|permission denied/i.test(error?.message ?? "")
-  ) {
+  if (/row-level security/i.test(error?.message ?? "")) {
+    return "Supabase rejected this request under owner-only access. Sign out and back in on localhost using the account that owns these projects. If it persists, check that auth.uid() matches projects.user_id; do not rerun the schema unless the table grants or policies are actually missing.";
+  }
+
+  if (/permission denied for table/i.test(error?.message ?? "")) {
     return "Supabase denied access to projects. Run supabase/schema.sql in the Supabase SQL Editor to enable the required owner-only permissions and RLS policies.";
+  }
+
+  if (error?.code === "42501") {
+    return "Supabase denied this project request. Confirm localhost is signed in to the account that owns these projects and that the projects table grants and owner-only RLS policy are present.";
   }
 
   if (

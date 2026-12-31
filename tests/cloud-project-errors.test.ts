@@ -12,13 +12,19 @@ describe("cloud project error guidance", () => {
     ).toContain("run the full supabase/schema.sql");
   });
 
-  it("points RLS and permission errors to the owner policies", () => {
+  it("distinguishes an RLS owner mismatch from missing table grants", () => {
+    expect(
+      getCloudProjectErrorMessage("load", {
+        code: "42501",
+        message: "new row violates row-level security policy for table projects",
+      })
+    ).toContain("account that owns these projects");
     expect(
       getCloudProjectErrorMessage("load", {
         code: "42501",
         message: "permission denied for table projects",
       })
-    ).toContain("owner-only permissions and RLS policies");
+    ).toContain("Run supabase/schema.sql");
   });
 
   it("uses operation-specific guidance for other errors", () => {

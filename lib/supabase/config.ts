@@ -17,7 +17,7 @@ const missingConfigurationMessage =
   "Supabase configuration is missing. Set NEXT_PUBLIC_SUPABASE_URL and either NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local, then restart Next.js.";
 
 const invalidConfigurationMessage =
-  "Supabase configuration is invalid. Use your project-specific Supabase URL and a full publishable key (sb_publishable_...) or legacy anon JWT. Do not use a service-role or secret key in frontend configuration.";
+  "Supabase configuration is invalid. Use the project root URL (https://<project-ref>.supabase.co), not an API endpoint path, and a full publishable key (sb_publishable_...) or legacy anon JWT. Do not use a service-role or secret key in frontend configuration.";
 
 function isValidAnonKey(key: string): boolean {
   const segments = key.split(".");
@@ -45,6 +45,9 @@ function isValidProjectUrl(value: string): boolean {
     const url = new URL(value);
     return (
       (url.protocol === "https:" || url.protocol === "http:") &&
+      (url.pathname === "/" || url.pathname === "") &&
+      !url.search &&
+      !url.hash &&
       url.hostname !== "supabase.com" &&
       url.hostname !== "www.supabase.com" &&
       !url.hostname.includes("your-project") &&

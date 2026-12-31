@@ -154,6 +154,9 @@ export default function WorkspaceClient({
   const [currentView, setCurrentView] = useState<
     "dashboard" | "workspace" | "history"
   >("dashboard");
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileNavigationRef = useRef<HTMLElement>(null);
   const [projectSearch, setProjectSearch] = useState("");
   const [projectStatusFilter, setProjectStatusFilter] = useState<
     ProjectStatus | "All"
@@ -192,6 +195,44 @@ export default function WorkspaceClient({
   useEffect(() => {
     projectsRef.current = projects;
   }, [projects]);
+
+  useEffect(() => {
+    if (!mobileNavigationOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    mobileNavigationRef.current?.querySelector<HTMLElement>("button")?.focus();
+
+    const handleDrawerKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileNavigationOpen(false);
+        mobileMenuButtonRef.current?.focus();
+        return;
+      }
+
+      if (event.key === "Tab") {
+        const focusable = mobileNavigationRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusable?.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", handleDrawerKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleDrawerKeyDown);
+    };
+  }, [mobileNavigationOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1332,83 +1373,201 @@ const handleReview = async () => {
   const recentProjects = [...projects]
     .sort((first, second) => Date.parse(second.updatedAt) - Date.parse(first.updatedAt))
     .slice(0, 5);
+  const navigationItems = [
+    {
+      view: "workspace" as const,
+      label: "Workspace",
+      icon: <path d="M3 4.5h18v15H3zM3 9h18M8 9v10" />,
+    },
+    {
+      view: "history" as const,
+      label: "Project History",
+      icon: <path d="M4 5h16v15H4zM8 3v4M16 3v4M4 9h16M8 13h3M8 16h7" />,
+    },
+    {
+      view: "dashboard" as const,
+      label: "Dashboard",
+      icon: <path d="M4 19V9m5 10V5m5 14v-7m5 7V3" />,
+    },
+  ];
+  const renderNavigationItems = (closeAfterSelect: boolean) =>
+    navigationItems.map((item) => (
+      <button
+        key={item.view}
+        type="button"
+        aria-current={currentView === item.view ? "page" : undefined}
+        onClick={() => {
+          setCurrentView(item.view);
+          if (closeAfterSelect) closeMobileNavigation();
+        }}
+        className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+          currentView === item.view
+            ? "bg-slate-800 text-blue-400"
+            : "text-slate-300 hover:bg-slate-800 hover:text-white"
+        }`}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-5 w-5 shrink-0"
+        >
+          {item.icon}
+        </svg>
+        {item.label}
+      </button>
+    ));
+  const closeMobileNavigation = () => {
+    setMobileNavigationOpen(false);
+    mobileMenuButtonRef.current?.focus();
+  };
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
+    <main className="min-h-screen min-w-0 overflow-x-hidden bg-slate-50 text-slate-900 lg:pl-64">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-slate-800 bg-slate-950 px-4 py-6 lg:flex">
+        <h1 className="px-3 text-2xl font-bold tracking-tight text-white">
+          BriefReady<span className="text-[#3B82F6]">.</span>
+        </h1>
+        <div className="mt-8 rounded-lg border border-slate-800 bg-slate-900 px-3 py-3">
+          <p className="text-[11px] font-semibold uppercase text-slate-400">
+            {activeProjectId ? "Current Project" : "Project"}
+          </p>
+          <p className="mt-1 truncate text-sm font-semibold text-slate-100">
+            {activeProjectId ? projectName : "No project open"}
+          </p>
+        </div>
+        <nav aria-label="Primary navigation" className="mt-6 flex-1 space-y-1">
+          {renderNavigationItems(false)}
+          <button
+            type="button"
+            onClick={() => void handleNewProject()}
+            className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5 shrink-0">
+              <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+            </svg>
+            New Project
+          </button>
+        </nav>
+        <div className="border-t border-slate-800 pt-4">
+          <p className="truncate px-3 text-sm font-semibold text-white">{profile.name}</p>
+          <p className="truncate px-3 text-xs text-slate-400">{profile.email}</p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5 shrink-0">
+              <path d="M10 17l5-5-5-5M15 12H3m9-8h7a2 2 0 012 2v12a2 2 0 01-2 2h-7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Sign Out
+          </button>
+        </div>
+      </aside>
 
-      {/* Navigation */}
-      <nav className="border-b border-slate-800 bg-slate-950">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
-
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            BriefReady<span className="text-[#3B82F6]">.</span>
-          </h1>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {activeProjectId && (
-              <span className="max-w-48 truncate px-3 py-2 text-sm font-medium text-slate-300">
-                {projectName}
-              </span>
+      <header className="sticky top-0 z-70 flex min-h-16 items-center justify-between border-b border-slate-800 bg-slate-950 px-4 py-3 lg:hidden">
+        <button
+          ref={mobileMenuButtonRef}
+          type="button"
+          aria-label={mobileNavigationOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={mobileNavigationOpen}
+          aria-controls="mobile-navigation-drawer"
+          onClick={() => {
+            if (mobileNavigationOpen) {
+              closeMobileNavigation();
+            } else {
+              setMobileNavigationOpen(true);
+            }
+          }}
+          className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-100 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-6 w-6">
+            {mobileNavigationOpen ? (
+              <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+            ) : (
+              <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
             )}
-            <button
-              type="button"
-              onClick={() => setCurrentView("workspace")}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
-                currentView === "workspace"
-                  ? "bg-slate-800 text-blue-400"
-                  : "text-slate-300 hover:bg-slate-800"
-              }`}
-            >
-              Workspace
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrentView("history")}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
-                currentView === "history"
-                  ? "bg-slate-800 text-blue-400"
-                  : "text-slate-300 hover:bg-slate-800"
-              }`}
-            >
-              Project History
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrentView("dashboard")}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
-                currentView === "dashboard"
-                  ? "bg-slate-800 text-blue-400"
-                  : "text-slate-300 hover:bg-slate-800"
-              }`}
-            >
-              Dashboard
-            </button>
-            <button
-              type="button"
-              onClick={handleNewProject}
-              className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-slate-800"
-            >
-              New Project
-            </button>
-            <div className="flex items-center gap-2 border-l border-slate-700 pl-3">
-              <div className="max-w-44 text-right">
-                <p className="truncate text-xs font-semibold text-white">
-                  {profile.name}
-                </p>
-                <p className="truncate text-xs text-slate-400">{profile.email}</p>
-              </div>
+          </svg>
+        </button>
+        <h1 className="text-xl font-bold tracking-tight text-white">
+          BriefReady<span className="text-[#3B82F6]">.</span>
+        </h1>
+        <span className="max-w-[38vw] truncate text-right text-xs text-slate-300">
+          {activeProjectId ? projectName : "Current Project"}
+        </span>
+      </header>
+
+      {mobileNavigationOpen && (
+        <>
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={closeMobileNavigation}
+            className="fixed inset-0 z-50 cursor-default bg-black/60 lg:hidden"
+          />
+          <aside
+            id="mobile-navigation-drawer"
+            ref={mobileNavigationRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="briefready-drawer-enter fixed bottom-0 left-0 top-16 z-60 flex w-[min(20rem,85vw)] flex-col border-r border-slate-800 bg-slate-950 px-4 py-5 shadow-2xl lg:hidden"
+          >
+            <div className="flex items-center justify-between px-2">
+              <h2 className="text-xl font-bold tracking-tight text-white">
+                BriefReady<span className="text-[#3B82F6]">.</span>
+              </h2>
+            </div>
+            <div className="mt-6 rounded-lg border border-slate-800 bg-slate-900 px-3 py-3">
+              <p className="text-[11px] font-semibold uppercase text-slate-400">
+                {activeProjectId ? "Current Project" : "Project"}
+              </p>
+              <p className="mt-1 truncate text-sm font-semibold text-slate-100">
+                {activeProjectId ? projectName : "No project open"}
+              </p>
+            </div>
+            <nav aria-label="Primary navigation" className="mt-5 flex-1 space-y-1">
+              {renderNavigationItems(true)}
               <button
                 type="button"
-                onClick={handleSignOut}
-                className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold text-slate-100 transition hover:bg-slate-800"
+                onClick={() => {
+                  setMobileNavigationOpen(false);
+                  void handleNewProject();
+                }}
+                className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
               >
-                Sign out
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5 shrink-0">
+                  <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+                </svg>
+                New Project
+              </button>
+            </nav>
+            <div className="border-t border-slate-800 pt-4">
+              <p className="truncate px-3 text-sm font-semibold text-white">{profile.name}</p>
+              <p className="truncate px-3 text-xs text-slate-400">{profile.email}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavigationOpen(false);
+                  void handleSignOut();
+                }}
+                className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5 shrink-0">
+                  <path d="M10 17l5-5-5-5M15 12H3m9-8h7a2 2 0 012 2v12a2 2 0 01-2 2h-7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Sign Out
               </button>
             </div>
-          </div>
+          </aside>
+        </>
+      )}
 
-        </div>
-      </nav>
+      <div className="min-w-0">
 
       {cloudActionMessage && (
         <div
@@ -1681,7 +1840,7 @@ const handleReview = async () => {
 
         <div className="mb-10 text-center">
 
-          <span className="mb-4 inline-block rounded-full bg-blue-100 px-4 py-2 text-sm font-semibold text-blue-700">
+          <span className="mb-4 inline-block bg-linear-to-r from-indigo-600 via-violet-600 to-purple-600 bg-clip-text px-1 py-1 text-sm font-bold text-transparent dark:from-indigo-400 dark:via-violet-400 dark:to-purple-400">
             Smart Project Requirement Analysis
           </span>
 
@@ -1828,51 +1987,61 @@ const handleReview = async () => {
 
 
 {review && (
-  <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-lg">
-
-    <h3 className="text-2xl font-bold text-slate-900">
-      Requirement Analysis
-    </h3>
-
-    <p className="mt-2 text-sm text-slate-500">
+  <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-md transition-shadow duration-200 hover:shadow-lg dark:border-slate-700 dark:bg-slate-900 sm:p-7">
+    <div className="flex flex-col gap-2 border-b border-slate-100 pb-5 dark:border-slate-700 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <p className="text-xs font-bold uppercase text-blue-700 dark:text-blue-300">
+          Analysis results
+        </p>
+        <h3 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
+          Requirement Analysis
+        </h3>
+      </div>
+      <p className="text-sm text-slate-500 dark:text-slate-400">
       Review the requirements extracted from your client&apos;s message.
-    </p>
+      </p>
+    </div>
 
     {/* Requirement Counts */}
-    <div className="mt-6 grid grid-cols-3 gap-3">
+    <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
       {[
         {
           label: "Confirmed",
           count: review.items.filter(i => i.status === "Confirmed").length,
-          color: "text-green-600"
+          color: "text-emerald-700 dark:text-emerald-300",
+          panel: "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/40",
+          marker: "bg-emerald-500"
         },
         {
           label: "Unclear",
           count: review.items.filter(i => i.status === "Unclear").length,
-          color: "text-amber-600"
+          color: "text-amber-700 dark:text-amber-300",
+          panel: "border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/40",
+          marker: "bg-amber-500"
         },
         {
           label: "Missing",
           count: review.items.filter(i => i.status === "Missing").length,
-          color: "text-red-600"
+          color: "text-rose-700 dark:text-rose-300",
+          panel: "border-rose-200 bg-rose-50/70 dark:border-rose-900 dark:bg-rose-950/40",
+          marker: "bg-rose-500"
         }
       ].map(item => (
-        <div key={item.label} className="rounded-xl border p-4">
-          <p className={`text-2xl font-bold ${item.color}`}>
-            {item.count}
-          </p>
-          <p className="text-sm text-slate-500">
-            {item.label}
-          </p>
+        <div key={item.label} className={`flex items-center gap-3 rounded-xl border p-4 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 ${item.panel}`}>
+          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${item.marker}`} />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">{item.label}</p>
+            <p className={`mt-0.5 text-2xl font-bold ${item.color}`}>{item.count}</p>
+          </div>
         </div>
       ))}
     </div>
 
     {/* Requirement Coverage */}
-    <div className="mt-5">
-      <div className="mb-2 flex justify-between text-sm">
+    <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/70">
+      <div className="mb-2 flex items-center justify-between text-sm">
         <span>Requirement Coverage</span>
-        <strong>
+        <strong className="text-slate-900 dark:text-white">
           {Math.round(
             review.items.length
               ? review.items.filter(i => i.status === "Confirmed").length /
@@ -1882,9 +2051,9 @@ const handleReview = async () => {
         </strong>
       </div>
 
-      <div className="h-3 overflow-hidden rounded-full bg-slate-200">
+      <div className="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
         <div
-          className="h-full rounded-full bg-green-500"
+          className="h-full rounded-full bg-linear-to-r from-emerald-500 to-green-400 transition-[width] duration-500"
           style={{
             width: `${
               review.items.length
@@ -1898,12 +2067,12 @@ const handleReview = async () => {
     </div>
 
     {/* Project Summary */}
-    <div className="mt-6 rounded-xl bg-blue-50 p-5">
-      <h3 className="text-lg font-bold text-blue-900">
+    <div className="mt-5 rounded-xl border border-blue-200 bg-blue-50 p-5 dark:border-blue-900 dark:bg-blue-950/50">
+      <h3 className="text-lg font-bold text-blue-900 dark:text-blue-200">
         Project Summary
       </h3>
 
-      <p className="mt-2 text-sm text-blue-800">
+      <p className="mt-2 text-sm leading-6 text-blue-800 dark:text-blue-100">
         Your project contains {review.items.length} identified
         requirements.{" "}
         {review.items.filter(i => i.status === "Confirmed").length}
@@ -1914,7 +2083,7 @@ const handleReview = async () => {
         {" "}are missing.
       </p>
 
-      <p className="mt-3 text-sm font-semibold text-blue-900">
+      <p className="mt-3 text-sm font-semibold text-blue-900 dark:text-blue-200">
         Recommendation: Resolve unclear and missing requirements
         before beginning development.
       </p>
@@ -1928,34 +2097,34 @@ const handleReview = async () => {
         );
 
         const styles = {
-          Confirmed: "bg-green-50 text-green-700 border-green-200",
-          Unclear: "bg-amber-50 text-amber-700 border-amber-200",
-          Missing: "bg-red-50 text-red-700 border-red-200",
+          Confirmed: "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-900",
+          Unclear: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-900",
+          Missing: "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-900",
         };
 
         return (
-          <div key={status} className="mt-7">
+          <div key={status} className="mt-6 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/40 sm:p-5">
 
             <div className="mb-3 flex items-center justify-between">
-              <h4 className="text-lg font-bold">{status}</h4>
-              <span className="text-sm text-slate-500">
+              <h4 className="text-base font-bold text-slate-900 dark:text-white">{status}</h4>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {filteredItems.length} items
               </span>
             </div>
 
             {filteredItems.length === 0 ? (
-              <p className="text-sm text-slate-400">
+              <p className="rounded-lg border border-dashed border-slate-300 px-4 py-5 text-sm text-slate-500 dark:border-slate-600 dark:text-slate-400">
                 No items found.
               </p>
             ) : (
-              <div className="space-y-3">
+              <div className="grid gap-3 lg:grid-cols-2">
                 {filteredItems.map(item => (
                   <div
                     key={item.id}
-                    className="rounded-xl border border-slate-200 p-4"
+                    className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-800"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold capitalize">
+                      <span className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
                         {item.category}
                       </span>
 
@@ -1964,16 +2133,16 @@ const handleReview = async () => {
                       </span>
                     </div>
 
-                    <p className="mt-3 text-slate-800">
+                    <p className="mt-3 wrap-break-word text-sm leading-6 text-slate-800 dark:text-slate-100">
                       {item.text}
                     </p>
 
                     {item.quote && (
-                      <div className="mt-3 rounded-lg bg-slate-50 p-3">
-                        <p className="text-xs font-semibold text-slate-500">
+                      <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800">
+                        <p className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
                           SOURCE EVIDENCE
                         </p>
-                        <p className="mt-1 text-sm italic text-slate-600">
+                        <p className="mt-1 wrap-break-word text-sm leading-5 italic text-slate-600 dark:text-slate-300">
                           &quot;{item.quote}&quot;
                         </p>
                       </div>
@@ -1983,7 +2152,7 @@ const handleReview = async () => {
                       <div className="mt-3">
                         <label
                           htmlFor={`answer-${item.id}`}
-                          className="mb-1 block text-sm font-medium text-slate-700"
+                          className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                         >
                           Your answer
                         </label>
@@ -2004,10 +2173,10 @@ const handleReview = async () => {
                             setBriefActionMessage("");
                           }}
                           placeholder={`Enter the ${item.category} details...`}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 dark:focus:ring-blue-950"
                         />
                         {item.status === "Unclear" && (
-                          <label className="mt-3 flex items-center gap-2 text-sm text-slate-700">
+                          <label className="mt-3 flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
                             <input
                               type="checkbox"
                               checked={item.futureScopeAccepted === true}
@@ -2053,7 +2222,7 @@ const handleReview = async () => {
           type="button"
           onClick={() => void handleSaveAnswers()}
           disabled={statusSaving}
-          className="w-full rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white shadow-md transition hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60 sm:w-auto"
+          className="w-full rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-800 hover:shadow-md disabled:cursor-wait disabled:opacity-60 sm:w-auto"
         >
           {statusSaving ? "Saving answers..." : "Save Project Answers"}
         </button>
@@ -2767,6 +2936,7 @@ const handleReview = async () => {
         © 2026 BriefReady. Making project requirements clearer.
       </footer>
 
+      </div>
     </main>
   );
 }

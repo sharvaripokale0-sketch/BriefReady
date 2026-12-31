@@ -49,10 +49,17 @@ describe("Supabase public configuration", () => {
     ).toThrow("configuration is missing");
   });
 
-  it("rejects malformed URLs, short keys, and secret/service-role keys", () => {
+  it("rejects endpoint URLs, malformed URLs, short keys, and secret/service-role keys", () => {
     expect(() =>
       validateSupabasePublicConfig("https://supabase.com", publishableKey, undefined)
     ).toThrow("configuration is invalid");
+    expect(() =>
+      validateSupabasePublicConfig(
+        "https://project-ref.supabase.co/rest/v1/",
+        publishableKey,
+        undefined
+      )
+    ).toThrow("project root URL");
     expect(() =>
       validateSupabasePublicConfig(projectUrl, "too-short-key", undefined)
     ).toThrow("configuration is invalid");
